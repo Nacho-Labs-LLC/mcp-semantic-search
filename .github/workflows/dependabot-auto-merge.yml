@@ -1,0 +1,218 @@
+# LOCAL PROPOSAL ONLY. Capability gate remains false until reviewed live token test.
+name: Gated dependency maintenance
+on:
+  pull_request_target:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: maintenance-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  dependency-policy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.user.id == 49699333 &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+    steps:
+      - name: Read signed dependency metadata (single-commit representation only)
+        if: github.event_name != 'workflow_dispatch'
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98
+        with:
+          github-token: ${{ github.token }}
+      - name: Inspect workflow token capability and enforce policy
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          DEPENDENCIES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+          REQUIRED_CHECKS: '["Check (Node 20)","Check (Node 24)"]'
+          TOKEN_CAPABILITY_VERIFIED: 'false'
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            // Trusted source, embedded in generated workflows. No PR code is executed.
+            const BOT_ID = 49699333;
+            const ACTIONS_APP = 15368;
+            function bot(user) {
+              return user?.id === BOT_ID && user.login === 'dependabot[bot]' && user.type === 'Bot';
+            }
+            function provenance(pr, commits) {
+              if (!bot(pr.user) || !Array.isArray(commits) || !commits.length || commits.length !== pr.commits || commits.length >= 250) return false;
+              if (new Set(commits.map(c => c.sha)).size !== commits.length || commits.at(-1).sha !== pr.head.sha) return false;
+              return commits.every(c => /^[0-9a-f]{40}$/.test(c.sha) && bot(c.author) &&
+                ((c.committer?.id === 19864447 && c.committer.login === 'web-flow' && c.commit?.committer?.name === 'GitHub' && c.commit.committer.email === 'noreply@github.com') || bot(c.committer)) &&
+                c.commit?.author?.name === 'dependabot[bot]' &&
+                c.commit.author.email === '49699333+dependabot[bot]@users.noreply.github.com' &&
+                c.commit.verification?.verified === true && c.commit.verification.reason === 'valid' &&
+                typeof c.commit.message === 'string' && c.commit.message.length < 100000);
+            }
+            function versions(old, next, type) {
+              // Canonical triples only, no floating tags/ranges, pre-release, leading zeros or precision loss.
+              const re = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
+              if (typeof old !== 'string' || typeof next !== 'string' || old.length > 100 || next.length > 100 || !re.test(old) || !re.test(next)) return false;
+              const a = old.split('.').map(BigInt), b = next.split('.').map(BigInt);
+              if (a[0] === 0n || a[0] !== b[0]) return false; // all pre-1 updates require independent maintenance
+              const minor = b[1] > a[1], patch = b[1] === a[1] && b[2] > a[2];
+              return (minor && type === 'version-update:semver-minor') || (patch && type === 'version-update:semver-patch');
+            }
+            function metadata(deps, message) {
+              if (!Array.isArray(deps) || !deps.length || deps.length > 200 || typeof message !== 'string') return false;
+              const names = new Set();
+              // Cross-ecosystem and multi-commit representations are deliberately held, never partially parsed.
+              const footer = message.split('\n---\nupdated-dependencies:\n');
+              if (footer.length !== 2) return false;
+              const entries = [...footer[1].matchAll(/^- dependency-name: (?:"([^"\n]+)"|([^\s"\n]+))\s*$/gm)].map(m => m[1] || m[2]);
+              if (entries.length !== deps.length || new Set(entries).size !== entries.length) return false;
+              for (const d of deps) {
+                if (d.packageEcosystem !== 'npm_and_yarn' || d.maintainerChanges !== false ||
+                    typeof d.dependencyName !== 'string' || !/^(@[a-z0-9._-]+\/)?[a-z0-9._-]+$/.test(d.dependencyName) ||
+                    names.has(d.dependencyName) || !entries.includes(d.dependencyName) || !versions(d.prevVersion, d.newVersion, d.updateType)) return false;
+                names.add(d.dependencyName);
+                const text = 'Updates `' + d.dependencyName + '` from ' + d.prevVersion + ' to ' + d.newVersion;
+                // One authenticated textual version transition per metadata dependency, no opaque first-commit guess.
+                if (message.split(text).length !== 2) {
+                  const single = message.match(/^Bumps .* from ([0-9.]+) to ([0-9.]+)\.$/m);
+                  if (deps.length !== 1 || !single || single[1] !== d.prevVersion || single[2] !== d.newVersion) return false;
+                }
+              }
+              return true;
+            }
+            function filesAllowed(files, count) {
+              if (!Array.isArray(files) || !files.length || files.length !== count || files.length >= 3000) return false;
+              const seen = new Set();
+              return files.every(f => {
+                const name = f.filename;
+                if (typeof name !== 'string' || name.startsWith('/') || name.split('/').some(p => !p || p === '.' || p === '..') || seen.has(name)) return false;
+                seen.add(name);
+                return f.status === 'modified' && !f.previous_filename &&
+                  /^(?:[a-zA-Z0-9_.-]+\/)*(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/.test(name) && !name.startsWith('.github/');
+              });
+            }
+            function stable(value) {
+              if (Array.isArray(value)) return JSON.stringify(value.map(v => JSON.parse(stable(v))));
+              if (value && typeof value === 'object') return JSON.stringify(Object.fromEntries(Object.keys(value).sort().map(k => [k, JSON.parse(stable(value[k]))])));
+              return JSON.stringify(value);
+            }
+            function manifestAllowed(old, next, deps) {
+              const sections = ['dependencies', 'devDependencies', 'optionalDependencies'];
+              const a = structuredClone(old), b = structuredClone(next);
+              if (!a || !b || Array.isArray(a) || Array.isArray(b) || typeof a !== 'object' || typeof b !== 'object') return false;
+              let changed = 0;
+              for (const section of sections) {
+                if ((section in a) !== (section in b)) return false;
+                if (!(section in a)) continue;
+                const x = a[section], y = b[section];
+                if (!x || !y || Array.isArray(x) || Array.isArray(y) || typeof x !== 'object' || typeof y !== 'object' || stable(Object.keys(x).sort()) !== stable(Object.keys(y).sort())) return false;
+                for (const name of Object.keys(x)) {
+                  if (typeof x[name] !== 'string' || typeof y[name] !== 'string') return false;
+                  if (x[name] === y[name]) continue;
+                  const d = deps.find(d => d.dependencyName === name);
+                  if (!d) return false;
+                  const strip = v => v.replace(/^[~^]/, '');
+                  if (strip(x[name]) !== d.prevVersion || strip(y[name]) !== d.newVersion || x[name].match(/^[~^]?/)[0] !== y[name].match(/^[~^]?/)[0]) return false;
+                  changed++;
+                }
+                delete a[section]; delete b[section];
+              }
+              // peerDependencies/overrides/resolutions, nested config, build scripts and engines remain identical.
+              return changed > 0 && stable(a) === stable(b);
+            }
+            function identity(pr, repository, expectedHead) {
+              return pr.state === 'open' && pr.draft === false && bot(pr.user) &&
+                pr.head?.sha === expectedHead && pr.head.repo?.full_name === repository.nameWithOwner &&
+                pr.base?.repo?.full_name === repository.nameWithOwner && pr.base.ref === repository.defaultBranchRef.name;
+            }
+            function fresh(before, after, repository, expectedHead) {
+              return identity(after, repository, expectedHead) && before.node_id === after.node_id && before.number === after.number &&
+                before.head.ref === after.head.ref && before.base.ref === after.base.ref && before.base.sha === after.base.sha &&
+                before.base.repo?.id === after.base.repo?.id && before.head.repo?.id === after.head.repo?.id &&
+                before.commits === after.commits && before.changed_files === after.changed_files;
+            }
+            function protectedBranch(repository, expected) {
+              const rule = repository.defaultBranchRef?.branchProtectionRule;
+              if (repository.isPrivate || repository.isArchived || repository.isFork || !repository.autoMergeAllowed || !rule ||
+                  !rule.requiresStatusChecks || !rule.requiresStrictStatusChecks || rule.lockBranch || rule.allowsForcePushes || rule.allowsDeletions ||
+                  !Array.isArray(expected) || !expected.length || !Array.isArray(rule.requiredStatusChecks) ||
+                  (rule.requiresApprovingReviews && !rule.dismissesStaleReviews)) return false;
+              return expected.every(context => rule.requiredStatusChecks.some(c => c.context === context && c.app?.databaseId === ACTIONS_APP));
+            }
+
+            // Embedded after policy.mjs by generate.py; uses only GitHub API data.
+            const {owner, repo} = context.repo;
+            const repositoryQuery = `query($owner:String!,$repo:String!) {
+              repository(owner:$owner,name:$repo) {
+                nameWithOwner isPrivate isArchived isFork autoMergeAllowed
+                defaultBranchRef { name target { oid } branchProtectionRule {
+                  id lockBranch allowsForcePushes allowsDeletions requiresStatusChecks requiresStrictStatusChecks
+                  requiresApprovingReviews dismissesStaleReviews requiredApprovingReviewCount
+                  requiredStatusChecks { context app { databaseId } }
+                } }
+              }
+            }`;
+            async function run(github, context, core) {
+            const {owner, repo} = context.repo;
+            const repositoryRead = async () => (await github.graphql(repositoryQuery, {owner, repo})).repository;
+            const hold = reason => { core.notice('Held: ' + reason); return {state: 'held', reason}; };
+            const number = context.payload.pull_request?.number;
+            // Workflow dispatch is a read-only token capability probe. No mutation or review on this path.
+            if (!number) {
+              const repository = await repositoryRead();
+              if (!repository?.defaultBranchRef) throw new Error('Workflow token cannot inspect default branch');
+              core.info(JSON.stringify({tokenProbe: 'read succeeded', repository}));
+              return {state: 'probe-only'};
+            }
+            const expectedHead = context.payload.pull_request.head.sha;
+            const readPR = async () => (await github.rest.pulls.get({owner, repo, pull_number:number})).data;
+            const pr = await readPR();
+            let repository = await repositoryRead();
+            if (!identity(pr, repository, expectedHead)) return hold('identity/state');
+            const commits = await github.paginate(github.rest.pulls.listCommits, {owner, repo, pull_number:number, per_page:100});
+            if (!provenance(pr, commits)) return hold('incomplete or unauthenticated commit inventory');
+            if (commits.length !== 1) return hold('multi-commit metadata not supported; durable maintenance review required');
+            let deps;
+            try { deps = JSON.parse(process.env.DEPENDENCIES); } catch { return hold('invalid metadata'); }
+            if (!metadata(deps, commits[0].commit.message)) return hold('incomplete, unsupported ecosystem or non-conservative metadata');
+            const files = await github.paginate(github.rest.pulls.listFiles, {owner, repo, pull_number:number, per_page:100});
+            if (!filesAllowed(files, pr.changed_files)) return hold('sensitive or incomplete diff');
+            for (const f of files.filter(f => /(^|\/)package\.json$/.test(f.filename))) {
+              const read = async ref => {
+                const {data} = await github.rest.repos.getContent({owner, repo, path:f.filename, ref});
+                if (data.type !== 'file' || data.encoding !== 'base64' || !data.content || data.size > 1000000) throw new Error('Manifest unavailable/oversized');
+                return JSON.parse(Buffer.from(data.content, 'base64').toString('utf8'));
+              };
+              if (!manifestAllowed(await read(pr.base.sha), await read(pr.head.sha), deps)) return hold('manifest change not bound to dependency versions');
+            }
+            const required = JSON.parse(process.env.REQUIRED_CHECKS);
+            if (!protectedBranch(repository, required)) return hold('enforced exact app-bound checks/latest-base policy unavailable');
+            // This gate is deliberately false in all unpublished proposals. Coordinator must run the probe
+            // with the real workflow GITHUB_TOKEN and inspect enforcement before changing it in a reviewed PR.
+            if (process.env.TOKEN_CAPABILITY_VERIFIED !== 'true') return hold('real workflow token capability rollout gate pending');
+            const originalRule = JSON.stringify(repository.defaultBranchRef.branchProtectionRule);
+            const latest = await readPR();
+            repository = await repositoryRead();
+            if (!fresh(pr, latest, repository, expectedHead) || !protectedBranch(repository, required) ||
+                JSON.stringify(repository.defaultBranchRef.branchProtectionRule) !== originalRule ||
+                repository.defaultBranchRef.target.oid !== pr.base.sha) return hold('head/base/default branch/protection changed; rerun complete validation');
+            // Never approve a PR, force merge, bypass review, or execute PR content. GitHub enforces all
+            // current protections at merge time; enabling auto-merge is not a completed merge.
+            // Bind the mutation server-side to the head validated above: readback alone is too late
+            // to prevent enablement (or immediate merge) after a concurrent head push.
+            await github.graphql(`mutation($id:ID!,$expectedHeadOid:GitObjectID!) { enablePullRequestAutoMerge(input:{pullRequestId:$id,expectedHeadOid:$expectedHeadOid,mergeMethod:SQUASH}) { pullRequest { number headRefOid autoMergeRequest { enabledAt } } } }`, {id:pr.node_id,expectedHeadOid:expectedHead});
+            const observed = await readPR();
+            if (observed.head.sha !== expectedHead || observed.number !== number || observed.base.ref !== pr.base.ref || observed.base.repo?.id !== pr.base.repo?.id) throw new Error('PR changed during mutation; outcome requires reconciliation');
+            if (!observed.merged && !observed.auto_merge) throw new Error('Auto-merge mutation not confirmed by readback');
+            core.info(JSON.stringify({state:observed.merged ? 'merged' : 'auto-merge-enabled', head:observed.head.sha, number}));
+            return {state:observed.merged ? 'merged' : 'auto-merge-enabled'};
+            }
+
+
+            return await run(github, context, core);
