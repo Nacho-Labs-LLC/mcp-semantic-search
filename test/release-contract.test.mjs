@@ -37,7 +37,7 @@ function assertPublisherActions(workflow) {
 const releaseCommands = [
   'actual_tag="v$(node -p "require(\'./package.json\').version")"\ntest "$RELEASE_TAG" = "$actual_tag"',
   'npm ci',
-  'npx prettier --check --end-of-line auto .',
+  'npm run format:check',
   'npm run lint',
   'npm run typecheck',
   'npm run build',
@@ -156,7 +156,7 @@ test('the release workflow verifies all quality gates and integration coverage b
     new RegExp(`MCP_SEMANTIC_TEST_CACHE_DIR: ${expectedTransformerCachePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
   );
   assert.match(workflow, /npm publish --provenance --access public/);
-  assert.match(workflow, /npx prettier --check --end-of-line auto \./);
+  assert.match(workflow, /npm run format:check/);
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /release_tag:/);
   assert.match(workflow, /ref: \$\{\{ env\.RELEASE_TAG \}\}/);
@@ -193,4 +193,15 @@ test('format checking includes checked-in JSON configuration', async () => {
   assert.doesNotMatch(prettierIgnore, /^tsconfig\.json$/m);
   assert.match(prettierIgnore, /^dist\/$/m);
   assert.match(prettierIgnore, /^node_modules\/$/m);
+  const prettierConfig = JSON.parse(await readRepositoryFile('.prettierrc.json'));
+  assert.equal(prettierConfig.endOfLine, 'auto', 'documented and CI checks accept checkout-native line endings');
+});
+
+test('CI separates modern lint tooling from Node 20 runtime gates', async () => {
+  const ci = await readRepositoryFile('.github/workflows/ci.yml');
+  assert.match(ci, /node: \[20, 24\]/);
+  assert.match(ci, /- if: matrix.node == 24\n\s+run: npm run lint/);
+  assert.match(ci, /- if: matrix.node == 24\n\s+run: npm run format:check/);
+  for (const gate of ['typecheck', 'test:unit']) assert.match(ci, new RegExp(`- run: npm run ${gate}`));
+  assert.match(ci, /name: MCP integration tests \(real model\)\n\s+run: npm run test:integration/);
 });

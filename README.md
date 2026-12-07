@@ -182,6 +182,27 @@ standalone API.
 
 ## Development
 
+### Storage and metadata boundary
+
+Storage is the configured local JSON index. Remote server storage is not
+implemented. `MCP_SEMANTIC_PROVIDER` (or `--provider`) selects embeddings only:
+`transformers` (default) or `bedrock`; unsupported values, including `remote`, fail
+startup instead of silently choosing local. No Bedrock/network-billed provider is
+needed for the default real-model tests.
+
+Both index tools validate reserved metadata before persistent mutation: timestamp
+is an integer epoch-millisecond date within JavaScript's valid Date range; tags is
+a string array; kind/parentId are strings; chunkIndex is a nonnegative integer.
+Custom string/finite-number/boolean/string-array fields remain compatible. Limits
+are 100 fields, 256-character keys, 100 array items, one million characters per
+string and one million serialized metadata characters in total. This does not
+repair malformed metadata already present in legacy stores.
+
+Product runtime remains **Node.js 20.9+**. Use Node 24 for development lint tooling
+(Babel 8/ESLint 10), formatting and publication checks. CI runs runtime build/types,
+unit and actual model integration on Node 20 and 24; modern lint/format only on 24.
+The documented format check and CI use the same checkout-native line-ending policy.
+
 ```bash
 git clone https://github.com/nacho-labs-llc/mcp-semantic-search.git
 cd mcp-semantic-search
@@ -200,8 +221,8 @@ npm test
 npm run test:integration
 ```
 
-`npm test` runs deterministic unit/contract tests only; it does not build the
-server or download a model.
+`npm test` runs deterministic unit/contract tests only; it builds the
+server but does not download a model.
 
 `npm run test:integration` runs the network/model-backed compiled MCP stdio
 smoke. It builds `dist/`, starts the server with `StdioClientTransport`, lists
@@ -209,9 +230,12 @@ tools, calls `semantic_health`, then indexes and searches a real document.
 
 The integration smoke uses the real default Transformers.js provider. On its
 first run, it needs internet access to download the model (about 25 MB); later
-runs can reuse the configured model cache. The release CI workflow caches that
-directory between runs and passes the same explicit cache path to the smoke, but
-network availability is still required when a cache miss occurs.
+runs can reuse the configured model cache. Unprivileged CI caches that directory
+between runs; the publisher deliberately does not restore/save package or model
+caches. Network availability is required on a cache miss. The quarantine test waits
+for the supported verbose Ready signal after actual model initialization and stdio
+connection, with a 180-second deadline and child cleanup, not a fixed 8-second kill.
+Without MCP_SEMANTIC_TEST_CACHE_DIR, integration cases use fresh disposable caches.
 
 ## License
 

@@ -16,6 +16,7 @@ import { resolve } from 'node:path';
 import { getConfig, type Config } from './config.js';
 import { initWithRetry } from './init.js';
 import { OpQueue } from './op-queue.js';
+import { metadataSchema } from './metadata.js';
 import {
   DEFAULT_INDEX_ID,
   DOCUMENT_RESOURCE_TEMPLATE_URI,
@@ -28,12 +29,6 @@ import {
 const VERSION = '0.5.0';
 const MAX_LENGTH = 1_000_000;
 const MAX_ITEMS = 100;
-const metadataValueSchema = z.union([
-  z.string().max(MAX_LENGTH),
-  z.number(),
-  z.boolean(),
-  z.array(z.string().max(MAX_LENGTH)).max(MAX_ITEMS),
-]);
 
 async function createProvider(config: Config): Promise<EmbeddingProvider | undefined> {
   if (config.provider !== 'bedrock') {
@@ -148,7 +143,7 @@ function getLatestDocumentTimestamp(documents: PersistedResourceDocument[]): str
 }
 
 function countMetadata(documents: PersistedResourceDocument[], key: 'kind' | 'tags'): Record<string, number> {
-  const counts: Record<string, number> = {};
+  const counts: Record<string, number> = Object.create(null);
   for (const document of documents) {
     const values =
       key === 'tags' ? (document.metadata?.tags ?? []) : document.metadata?.kind ? [document.metadata.kind] : [];
@@ -416,7 +411,9 @@ server.registerTool(
     inputSchema: z.object({
       id: z.string().describe('Unique ID (e.g., "auth-pattern", "adr-012")'),
       text: z.string().describe('Content to index'),
-      metadata: z.record(z.string(), metadataValueSchema).optional().describe('Optional metadata'),
+      metadata: metadataSchema
+        .optional()
+        .describe('Optional metadata; timestamp is epoch milliseconds, tags is string[]'),
     }),
   },
   async ({ id, text, metadata }) => {
@@ -456,7 +453,7 @@ server.registerTool(
           z.object({
             id: z.string().max(MAX_LENGTH),
             text: z.string().max(MAX_LENGTH),
-            metadata: z.record(z.string(), metadataValueSchema).optional(),
+            metadata: metadataSchema.optional(),
           }),
         )
         .max(MAX_ITEMS),

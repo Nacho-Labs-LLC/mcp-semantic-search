@@ -43,7 +43,7 @@ async function runSmokeAttempt() {
   return runWithCleanup(
     async () => {
       try {
-        await client.connect(transport);
+        await client.connect(transport, { timeout: 180_000 });
         connected = true;
 
         const { tools } = await client.listTools();
@@ -58,12 +58,37 @@ async function runSmokeAttempt() {
         const health = await client.callTool({ name: 'semantic_health', arguments: {} });
         assert.match(health.content[0]?.text ?? '', /Healthy/);
 
+        // Real compiled tool paths: invalid reserved fields must not persist,
+        // and a bad batch must reject atomically before a valid first item writes.
+        const invalidMetadata = [
+          { timestamp: 'yesterday' },
+          { timestamp: 8_640_000_000_000_001 },
+          { timestamp: 1.5 },
+          { tags: 'not-an-array' },
+          { tags: [42] },
+          { kind: false },
+          { parentId: 42 },
+          { chunkIndex: -1 },
+        ];
+        for (const metadata of invalidMetadata) {
+          const bad = { id: 'must-not-persist', text: 'Invalid metadata document', metadata };
+          for (const [name, args] of [
+            ['semantic_index', bad],
+            ['semantic_index_batch', { documents: [{ id: 'valid-first', text: 'Must not persist either' }, bad] }],
+          ]) {
+            const rejected = await client.callTool({ name, arguments: args });
+            assert.equal(rejected.isError, true, JSON.stringify(rejected));
+          }
+        }
+        const emptyManifest = await client.readResource({ uri: 'semantic-search://indexes/default/manifest' });
+        assert.equal(JSON.parse(emptyManifest.contents[0].text).documentCount, 0);
+
         const indexed = await client.callTool({
           name: 'semantic_index',
           arguments: {
             id: 'stdio-smoke-document',
             text: 'Semantic search smoke coverage indexes and retrieves this document.',
-            metadata: { kind: 'test', tags: ['smoke'] },
+            metadata: { kind: 'test', tags: ['smoke'], timestamp: Date.now(), custom: true, labels: ['compatible'] },
           },
         });
         assert.match(indexed.content[0]?.text ?? '', /Indexed/);
@@ -88,11 +113,18 @@ async function runSmokeAttempt() {
         });
         assert.equal(JSON.parse(manifest.contents[0]?.text ?? '{}').documentCount, 1);
         assert.equal(JSON.parse(stats.contents[0]?.text ?? '{}').counts.documents, 1);
+        assert.equal(JSON.parse(stats.contents[0].text).metadata.tags.smoke, 1);
         assert.equal(JSON.parse(document.contents[0]?.text ?? '{}').id, 'stdio-smoke-document');
 
         const searched = await client.callTool({
           name: 'semantic_search',
-          arguments: { query: 'retrieves smoke coverage document', limit: 1, minSimilarity: 0 },
+          arguments: {
+            query: 'retrieves smoke coverage document',
+            limit: 1,
+            minSimilarity: 0,
+            tags: ['smoke'],
+            since: '2020-01-01',
+          },
         });
         assert.match(searched.content[0]?.text ?? '', /stdio-smoke-document|Semantic search smoke coverage/);
         const resourceLinks = searched.content.filter((block) => block.type === 'resource_link');
@@ -106,9 +138,8 @@ async function runSmokeAttempt() {
     },
     async () => {
       try {
-        if (connected) {
-          await client.close();
-        }
+        if (connected) await client.close();
+        else await transport.close();
       } finally {
         stderr.dispose();
         await rm(temporaryDirectory, { force: true, maxRetries: 3, recursive: true, retryDelay: 200 });

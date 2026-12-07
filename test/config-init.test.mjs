@@ -3,8 +3,46 @@ import test from 'node:test';
 
 import { getConfig, parseCorruptStoreMode, resolveDeduplicate } from '../dist/config.js';
 import { initWithRetry } from '../dist/init.js';
+import { metadataSchema } from '../dist/metadata.js';
 
 const cfg = (env = {}) => getConfig([], env);
+
+test('reserved metadata and aggregate bounds validate without losing custom fields', () => {
+  assert.equal(
+    metadataSchema.safeParse({
+      tags: ['ok'],
+      timestamp: 0,
+      kind: 'note',
+      parentId: 'root',
+      chunkIndex: 0,
+      custom: false,
+    }).success,
+    true,
+  );
+  for (const metadata of [
+    { timestamp: Infinity },
+    { timestamp: NaN },
+    { timestamp: 'bad' },
+    { tags: true },
+    { tags: [1] },
+    { kind: [] },
+    { parentId: false },
+    { chunkIndex: 0.5 },
+    { custom: 'x'.repeat(1_000_001) },
+    Object.fromEntries(Array.from({ length: 101 }, (_, i) => [String(i), true])),
+  ]) {
+    assert.equal(metadataSchema.safeParse(metadata).success, false);
+  }
+});
+
+test('provider validates both CLI and env instead of silently selecting local', () => {
+  assert.equal(cfg().provider, 'transformers');
+  assert.equal(cfg({ MCP_SEMANTIC_PROVIDER: 'bedrock' }).provider, 'bedrock');
+  for (const value of ['remote', 'typo', '', 'TRANSFORMERS']) {
+    assert.throws(() => cfg({ MCP_SEMANTIC_PROVIDER: value }), /MCP_SEMANTIC_PROVIDER/);
+    assert.throws(() => getConfig(['--provider', value], {}), /Remote storage is not implemented/);
+  }
+});
 
 test('dedup env mapping: defaults give { similarity: 0.95 }', () => {
   assert.deepEqual(cfg().deduplicate, { similarity: 0.95 });
