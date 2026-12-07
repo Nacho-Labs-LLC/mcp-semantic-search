@@ -55,6 +55,13 @@ export function getConfig(argv: string[] = process.argv.slice(2), env: NodeJS.Pr
     bedrockModel: getString('bedrock-model', 'amazon.titan-embed-text-v2:0'),
     bedrockProfile: getString('bedrock-profile', ''),
     bedrockDimensions: parseInt(getString('bedrock-dimensions', '1024'), 10),
+
+    // Remote mode: point at a nachos-server company-brain backend instead of
+    // a local JSON file. Empty remoteUrl means local mode (the default,
+    // unchanged behavior). See src/remote-semantic-search.ts for the
+    // documented feature gaps vs local mode.
+    remoteUrl: getString('remote-url', ''),
+    remoteToken: getString('remote-token', ''),
   };
 }
 

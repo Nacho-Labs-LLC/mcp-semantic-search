@@ -29,7 +29,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:unit": "npm run build && node --test test/integration-support.test.mjs test/release-contract.test.mjs test/op-queue.test.mjs test/config-init.test.mjs",
-    "test:integration": "npm run build && node --test test/stdio-smoke.test.mjs test/corrupt-store.test.mjs",
+    "test:integration": "npm run build && node --test test/stdio-smoke.test.mjs test/corrupt-store.test.mjs test/remote-stdio-smoke.test.mjs",
     "test": "npm run test:unit",
     "clean": "rm -rf dist *.tsbuildinfo",
     "prepublishOnly": "npm run build",
@@ -85,5 +85,9 @@
     "eslint": "^10.14.0",
     "prettier": "^3.9.6",
     "typescript": "^7.0.2"
+  },
+  "allowScripts": {
+    "onnxruntime-node": true,
+    "protobufjs": true
   }
 }

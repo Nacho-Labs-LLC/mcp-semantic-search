@@ -16,6 +16,7 @@ import { resolve } from 'node:path';
 import { getConfig, type Config } from './config.js';
 import { initWithRetry } from './init.js';
 import { OpQueue } from './op-queue.js';
+import { RemoteSemanticSearch } from './remote-semantic-search.js';
 import {
   DEFAULT_INDEX_ID,
   DOCUMENT_RESOURCE_TEMPLATE_URI,
@@ -78,19 +79,21 @@ const metrics: Metrics = {
 
 const provider = await createProvider(config);
 
-const search = new SemanticSearch({
-  ...(provider ? { provider } : {}),
-  minSimilarity: config.minSimilarity,
-  model: config.model,
-  ...(config.cacheDir ? { cacheDir: config.cacheDir } : {}),
-  autoSave: true,
-  storePath: config.storePath,
-  autoChunk: config.autoChunk,
-  deduplicate: config.deduplicate,
-  onCorruptStore: config.onCorruptStore,
-  temporalBoost: config.temporalBoost,
-  verbose: config.verbose,
-});
+const search: SemanticSearch | RemoteSemanticSearch = config.remoteUrl
+  ? new RemoteSemanticSearch(config.remoteUrl, config.remoteToken)
+  : new SemanticSearch({
+      ...(provider ? { provider } : {}),
+      minSimilarity: config.minSimilarity,
+      model: config.model,
+      ...(config.cacheDir ? { cacheDir: config.cacheDir } : {}),
+      autoSave: true,
+      storePath: config.storePath,
+      autoChunk: config.autoChunk,
+      deduplicate: config.deduplicate,
+      onCorruptStore: config.onCorruptStore,
+      temporalBoost: config.temporalBoost,
+      verbose: config.verbose,
+    });
 
 try {
   await initWithRetry({ search, storePath: config.storePath, verbose: config.verbose });

@@ -112,6 +112,8 @@ npx @nacho-labs/mcp-semantic-search \
 | `MCP_SEMANTIC_ON_CORRUPT_STORE`       | `throw` or `quarantine` when the store file is corrupt                         | `throw`                    |
 | `MCP_SEMANTIC_DEDUPLICATE_EXACT`      | Exact-duplicate detection (maps to `deduplicate: 'normalized'`)                | `true`                     |
 | `MCP_SEMANTIC_DEDUPLICATE_SIMILARITY` | Near-duplicate threshold; `> 0` takes precedence over exact (`{ similarity }`) | `0.95`                     |
+| `MCP_SEMANTIC_REMOTE_URL`             | nachos-server base URL — set to enable remote (company-brain) mode             | unset (local mode)         |
+| `MCP_SEMANTIC_REMOTE_TOKEN`           | Bearer token for the connecting principal, required when `REMOTE_URL` is set   | unset                      |
 
 Both dedup settings off (`false` and `0`) disables deduplication.
 
@@ -147,6 +149,59 @@ start with an empty index.
   }
 }
 ```
+
+## Remote mode: shared company-brain memory
+
+Point this same package at a self-hosted
+[nachos-server](https://github.com/Nacho-Labs-LLC/nachos-server) instance
+instead of a local file, and every AI tool that talks MCP shares one memory
+with everyone else connected to it — the identical backend Hermes gateways
+use via `RemoteHTTPStore`, with zero new install step for Claude Code/Codex/
+Cursor; they already install this exact package.
+
+```json
+{
+  "mcpServers": {
+    "semantic-search": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["@nacho-labs/mcp-semantic-search"],
+      "env": {
+        "MCP_SEMANTIC_REMOTE_URL": "https://nachos.your-company.internal:8420",
+        "MCP_SEMANTIC_REMOTE_TOKEN": "<token issued by nachos-server's admin CLI>"
+      }
+    }
+  }
+}
+```
+
+Setting `MCP_SEMANTIC_REMOTE_URL` switches every tool call to hit that server
+instead of a local `SemanticSearch` + JSON file; `MCP_SEMANTIC_STORE`,
+`--model`, `--cache-dir`, and the other local-mode options are ignored once
+remote mode is active (the server owns embedding model choice and storage).
+Private/team/common visibility tiers and Row-Level Security are enforced
+server-side — see nachos-server's README for the full access model.
+
+**Known, deliberate gaps vs local mode** (not silently dropped, see
+`src/remote-semantic-search.ts` for the full rationale):
+
+- **Arbitrary metadata doesn't round-trip.** nachos-server's schema has a
+  `category` column, not a generic JSON bag. Only `metadata.kind` maps
+  to/from `category`; `tags`, `since`, and anything else you pass is accepted
+  on write but has nowhere to live, and `semantic_search`'s `tags`/`since`
+  filters never match remotely.
+- **`semantic_clear` is refused**, not executed. In local mode it wipes your
+  one JSON file; in remote mode "everything this principal can see" could
+  include common/team entries that aren't solely yours to delete. Remove
+  entries individually, or use nachos-server's admin tooling.
+- **No chunking/dedup.** Those are index-time features of the local
+  Transformers.js embedder pipeline; nachos-server embeds server-side and
+  has no equivalent yet.
+- **The `resources/*` MCP surface (manifest/stats/document browsing) can lag
+  slightly.** It's served from a cache refreshed on startup and after your
+  own writes — another principal's concurrent write won't appear there until
+  the next refresh. `semantic_search`/`semantic_index`/`semantic_remove`
+  always hit the server live and are never affected by this.
 
 ## Performance
 
