@@ -204,7 +204,7 @@ export class RemoteClient {
     }
     if (operation === 'alias') {
       this.fields(args, ['key']);
-      return this.request('GET', `/v2/aliases/${encodeURIComponent(args.key)}`);
+      return this.request('GET', `/v2/aliases?${new URLSearchParams({ key: args.key })}`);
     }
     if (operation === 'search') {
       this.fields(args, ['q', 'limit']);
