@@ -1,6 +1,6 @@
 {
   "name": "@nacho-labs/mcp-semantic-search",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "MCP server for semantic search — give Claude Code, Cursor, and other AI tools persistent memory via local Transformers.js or AWS Bedrock embeddings",
   "type": "module",
   "main": "./dist/index.js",
@@ -19,6 +19,7 @@
     "server.json",
     "README.md",
     "REMOTE.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {

@@ -17,7 +17,7 @@ const config = JSON.parse(readFileSync(join(home, 'nachos', 'config.json'), 'utf
 const client = new RemoteClient(home, config);
 await client.capabilities();
 const server = new McpServer(
-  { name: 'mcp-semantic-search-remote-v2', version: '0.5.0' },
+  { name: 'mcp-semantic-search-remote-v2', version: '0.6.0' },
   { capabilities: { resources: {} } },
 );
 const root = 'nachos-remote://entries/';

@@ -46,4 +46,20 @@ HTTPS origin only, no userinfo/path/query/fragment; all redirects rejected. Requ
 
 Rollback: stop the remote client, restore the saved local config and restart a fresh instance with local mode. This does not remove remote writes or import them; local store remains unchanged. Full installed multi-profile pilot/import/separate-DB restore is Stage3, not this adapter slice.
 
-Authoritative API/retry/security details and evidence live in the approved company-brain-dogfood CONTRACT.md Stage2 addendum and stage2/HANDOFF.md. No deployment/publication is implied.
+Current API/model/retry authority: [server v0.2.0 contract](https://github.com/Nacho-Labs-LLC/nachos-server/blob/v0.2.0/docs/namespace-v2.md) and [operations](https://github.com/Nacho-Labs-LLC/nachos-server/blob/v0.2.0/RELEASE.md). These candidate-tag links become available only after publication. No private build-package prerequisite. Common means authenticated deployment principals, not public/cross-company access. MCP has no Hermes primary-agent restriction: its caller owns all operations permitted by its token. Use distinct principals for unrelated homes.
+
+Installed client JSON after registry readback (replace intended home/origin first):
+
+```json
+{
+  "mcpServers": {
+    "nachos-remote": {
+      "command": "npx",
+      "args": ["--yes", "@nacho-labs/mcp-semantic-search@0.6.0"],
+      "env": { "MCP_SEMANTIC_STORAGE": "remote", "MCP_SEMANTIC_REMOTE_HOME": "/absolute/approved/home" }
+    }
+  }
+}
+```
+
+On Windows use an absolute home and the client's supported node/npx executable; do not paste POSIX inline environment assignments into PowerShell. Native stdio can invoke the installed dist/index.js with an explicit node.exe. Configuration rollback restores local selector/config and prior bytes, not remote data. Preserve complete consistent local state; remote data recovery is a verified backup into a separate approved empty DB, never a forced namespace down-migration after writes. No general private-memory import is authorized.

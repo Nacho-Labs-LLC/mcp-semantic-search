@@ -4,8 +4,7 @@ MCP server that gives AI coding tools persistent semantic memory. Index
 decisions, patterns, and project context — recall them by meaning, not keywords.
 
 Powered by [@nacho-labs/nachos-embeddings](https://github.com/nacho-labs-llc/nachos-embeddings).
-Runs entirely locally with [Transformers.js](https://huggingface.co/docs/transformers.js) —
-no API keys, no cloud, no costs.
+Local mode uses Transformers.js by default (initial model download required). Optional Bedrock sends data to AWS and may incur charges. Opt-in [remote storage](REMOTE.md) uses nachos-server API v2 for storage, embeddings, retrieval and authorization; it exposes `nachos_remote` and UUID resources instead of local `semantic_*` tools, with no history/batch/reconciliation parity or stale fallback. Quickstart/features below are local unless marked otherwise. Candidate0.6.0 is unpublished; version strings are not registry availability.
 
 ## Prerequisites
 
@@ -184,11 +183,7 @@ standalone API.
 
 ### Storage and metadata boundary
 
-Storage is the configured local JSON index. Remote server storage is not
-implemented. `MCP_SEMANTIC_PROVIDER` (or `--provider`) selects embeddings only:
-`transformers` (default) or `bedrock`; unsupported values, including `remote`, fail
-startup instead of silently choosing local. No Bedrock/network-billed provider is
-needed for the default real-model tests.
+`MCP_SEMANTIC_STORAGE` (or `--storage`) selects local or remote; environment values take precedence. Local uses the configured JSON index. `MCP_SEMANTIC_PROVIDER` / `--provider` selects local embeddings (transformers/bedrock), not storage. Remote requires absolute `MCP_SEMANTIC_REMOTE_HOME`, that home's nachos/config.json and named .env token; local model/store options do not configure server access or embeddings. See [REMOTE.md](REMOTE.md). No billed provider is needed for default tests.
 
 Both index tools validate reserved metadata before persistent mutation: timestamp
 is an integer epoch-millisecond date within JavaScript's valid Date range; tags is

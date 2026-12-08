@@ -5,6 +5,11 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const repositoryRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
+test('remote MCP initialization version equals package version', async () => {
+  const pkg = JSON.parse(await readFile(resolve(repositoryRoot, 'package.json'), 'utf8'));
+  const source = await readFile(resolve(repositoryRoot, 'src/remote-index.ts'), 'utf8');
+  assert.ok(source.includes(`version: '${pkg.version}'`), 'remote SDK initialization must advertise this release');
+});
 
 const checkoutAction = 'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5';
 const setupNodeAction = 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1';

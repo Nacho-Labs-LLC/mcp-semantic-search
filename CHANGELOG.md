@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 (release candidate; unpublished)
+
+- Opt-in profile-scoped remote storage against nachos-server 0.2.0 API v2; local storage remains the default. No old memories are imported automatically.
+- Fresh authorized retrieval and bounded native resources/stats, immutable UUID references, exact owner aliases and private-at-creation writes with separate explicit sharing.
+- Remote mode rejects unsupported local features and does not rebuild private corpora or fall back to stale local data. See REMOTE.md for configuration, custody, timeout and unknown-outcome semantics.
+- Retain the compatible cross-spawn security override and existing protected Node 20/24 gates. Publish only through the existing npm-publish release workflow/environment after exact-head CI and merge; a GitHub release alone is not npm publication.
+
 ## 0.5.0
 
 ### Changed
