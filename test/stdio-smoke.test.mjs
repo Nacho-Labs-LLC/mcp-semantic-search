@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -30,6 +31,8 @@ async function runSmokeAttempt() {
     cwd: repositoryRoot,
     env: {
       ...process.env,
+      MCP_SEMANTIC_STORAGE: 'local',
+      MCP_SEMANTIC_PROVIDER: 'transformers',
       MCP_SEMANTIC_STORE: storePath,
       MCP_SEMANTIC_CACHE_DIR: cacheDirectory,
       MCP_SEMANTIC_SIMILARITY: '0',
@@ -45,6 +48,8 @@ async function runSmokeAttempt() {
       try {
         await client.connect(transport, { timeout: 180_000 });
         connected = true;
+        const pkg = JSON.parse(await readFile(join(repositoryRoot, 'package.json'), 'utf8'));
+        assert.equal(client.getServerVersion()?.version, pkg.version, 'default local SDK release metadata');
 
         const { tools } = await client.listTools();
         assert.deepEqual(
@@ -147,6 +152,56 @@ async function runSmokeAttempt() {
     },
   );
 }
+
+test('remote compiled MCP SDK initialization matches the same package release', { timeout: 30_000 }, async () => {
+  // Protocol/metadata fixture only; real PG/model remote smoke is a separate gate.
+  const home = await mkdtemp(join(tmpdir(), 'mcp-release-remote-'));
+  const fixture = http.createServer((_req, res) => {
+    res.setHeader('content-type', 'application/json');
+    res.end(
+      JSON.stringify({
+        apiVersion: 2,
+        entryIdentity: 'uuid',
+        aliases: 'owner-scoped',
+        defaultVisibility: 'private',
+        model: { id: 'release-fixture', dimensions: 384 },
+        search: { ordering: '0.6*cosine+0.4*ts_rank', rank: 'cosine_similarity', threshold: false },
+        features: { manifest: true, resources: true, stats: true, promotion: true },
+      }),
+    );
+  });
+  const client = new Client({ name: 'release-metadata-test', version: '1' });
+  let transport;
+  try {
+    await new Promise((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+    await mkdir(join(home, 'nachos'));
+    await writeFile(join(home, '.env'), 'FIXTURE_TOKEN=synthetic-release-token\n', { mode: 0o600 });
+    await writeFile(
+      join(home, 'nachos', 'config.json'),
+      JSON.stringify({
+        mode: 'remote',
+        remote_url: `http://127.0.0.1:${fixture.address().port}`,
+        remote_fixture_http: true,
+        remote_secret_ref: 'FIXTURE_TOKEN',
+      }),
+    );
+    transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [serverEntry],
+      env: { ...process.env, MCP_SEMANTIC_STORAGE: 'remote', MCP_SEMANTIC_REMOTE_HOME: home },
+      stderr: 'inherit',
+    });
+    await client.connect(transport, { timeout: 15_000 });
+    const pkg = JSON.parse(await readFile(join(repositoryRoot, 'package.json'), 'utf8'));
+    assert.equal(client.getServerVersion()?.version, pkg.version, 'remote SDK release metadata');
+  } finally {
+    await client.close();
+    if (transport) await transport.close();
+    fixture.close();
+    fixture.closeAllConnections();
+    await rm(home, { recursive: true, force: true });
+  }
+});
 
 test('serves semantic search over the compiled MCP stdio transport', { timeout: 300_000 }, async () => {
   await retryIntegration(runSmokeAttempt, { attempts: 2, delayMs: 2_000 });

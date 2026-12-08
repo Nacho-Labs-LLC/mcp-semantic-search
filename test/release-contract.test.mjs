@@ -5,10 +5,16 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const repositoryRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
-test('remote MCP initialization version equals package version', async () => {
+test('both MCP modes use shared package-derived runtime release metadata', async () => {
   const pkg = JSON.parse(await readFile(resolve(repositoryRoot, 'package.json'), 'utf8'));
-  const source = await readFile(resolve(repositoryRoot, 'src/remote-index.ts'), 'utf8');
-  assert.ok(source.includes(`version: '${pkg.version}'`), 'remote SDK initialization must advertise this release');
+  const { VERSION } = await import('../dist/version.js');
+  assert.equal(VERSION, pkg.version);
+  for (const mode of ['local', 'remote']) {
+    const source = await readFile(resolve(repositoryRoot, `src/${mode}-index.ts`), 'utf8');
+    assert.match(source, /import \{ VERSION \} from '\.\/version\.js'/);
+    assert.match(source, /version: VERSION/);
+    assert.doesNotMatch(source, /const VERSION\s*=|version: ['"]\d/);
+  }
 });
 
 const checkoutAction = 'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5';

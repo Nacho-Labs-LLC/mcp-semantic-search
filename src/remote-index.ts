@@ -9,6 +9,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { RemoteClient, RemoteError } from './remote.js';
+import { VERSION } from './version.js';
 
 // Explicit home: no cwd/global config or process-secret fallback.
 const home = process.env.MCP_SEMANTIC_REMOTE_HOME;
@@ -17,7 +18,7 @@ const config = JSON.parse(readFileSync(join(home, 'nachos', 'config.json'), 'utf
 const client = new RemoteClient(home, config);
 await client.capabilities();
 const server = new McpServer(
-  { name: 'mcp-semantic-search-remote-v2', version: '0.6.0' },
+  { name: 'mcp-semantic-search-remote-v2', version: VERSION },
   { capabilities: { resources: {} } },
 );
 const root = 'nachos-remote://entries/';

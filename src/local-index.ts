@@ -26,7 +26,7 @@ import {
   buildDocumentResourceUri,
 } from './product.js';
 
-const VERSION = '0.5.0';
+import { VERSION } from './version.js';
 const MAX_LENGTH = 1_000_000;
 const MAX_ITEMS = 100;
 
