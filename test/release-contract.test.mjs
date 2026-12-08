@@ -17,8 +17,8 @@ test('both MCP modes use shared package-derived runtime release metadata', async
   }
 });
 
-const checkoutAction = 'actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5';
-const setupNodeAction = 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1';
+const checkoutAction = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
+const setupNodeAction = 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce';
 
 // Structural contract for this deliberately single-job, block-style workflow.
 // Not a general YAML parser: reject alternate step layouts instead of silently
@@ -35,7 +35,7 @@ function assertPublisherActions(workflow) {
   for (const action of uses) {
     assert.match(action, /^[\w.-]+\/[\w./-]+@[a-f0-9]{40}$/, 'every trusted action must be immutable');
   }
-  assert.deepEqual(uses, [checkoutAction, setupNodeAction], 'only reviewed checkout v4 and setup-node v7');
+  assert.deepEqual(uses, [checkoutAction, setupNodeAction], 'only reviewed checkout v7 and setup-node v7');
   assert.doesNotMatch(workflow, /^\s*(?:- )?(?:cache|cache-dependency-path):/m, 'no explicit package cache');
   assert.doesNotMatch(workflow, /actions\/cache@|Cache Transformers model artifacts/, 'no model restore/save action');
   const setup = releaseSteps(workflow).find((step) => step.startsWith(`uses: ${setupNodeAction}`));

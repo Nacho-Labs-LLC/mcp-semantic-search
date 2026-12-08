@@ -10,8 +10,8 @@ import {
   ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { SemanticSearch } from '@nacho-labs/nachos-embeddings';
-import type { EmbeddingProvider } from '@nacho-labs/nachos-embeddings';
+import { CompatibleSearch } from './store-compatibility.js';
+import { createEmbeddingProvider } from './embedding-identity.js';
 import { resolve } from 'node:path';
 import { getConfig, type Config } from './config.js';
 import { initWithRetry } from './init.js';
@@ -29,22 +29,6 @@ import {
 import { VERSION } from './version.js';
 const MAX_LENGTH = 1_000_000;
 const MAX_ITEMS = 100;
-
-async function createProvider(config: Config): Promise<EmbeddingProvider | undefined> {
-  if (config.provider !== 'bedrock') {
-    return undefined; // Use default Transformers.js
-  }
-
-  const { BedrockProvider } = await import('@nacho-labs/nachos-embeddings/bedrock');
-
-  return new BedrockProvider({
-    region: config.bedrockRegion,
-    modelId: config.bedrockModel,
-    ...(config.bedrockProfile ? { credentials: { strategy: 'profile' as const, profile: config.bedrockProfile } } : {}),
-    modelOptions: { dimensions: config.bedrockDimensions },
-    progressLogging: config.verbose,
-  });
-}
 
 let config: Config;
 try {
@@ -71,15 +55,12 @@ const metrics: Metrics = {
   startTime: Date.now(),
 };
 
-const provider = await createProvider(config);
+const { provider, identity } = await createEmbeddingProvider(config);
 
-const search = new SemanticSearch({
-  ...(provider ? { provider } : {}),
+const search = new CompatibleSearch(provider, identity, config.storePath, {
   minSimilarity: config.minSimilarity,
   model: config.model,
   ...(config.cacheDir ? { cacheDir: config.cacheDir } : {}),
-  autoSave: true,
-  storePath: config.storePath,
   autoChunk: config.autoChunk,
   deduplicate: config.deduplicate,
   onCorruptStore: config.onCorruptStore,

@@ -1,7 +1,7 @@
 {
   "name": "@nacho-labs/mcp-semantic-search",
-  "version": "0.6.0",
-  "description": "MCP server for semantic search — give Claude Code, Cursor, and other AI tools persistent memory via local Transformers.js or AWS Bedrock embeddings",
+  "version": "0.6.1",
+  "description": "MCP server for semantic search \u2014 give Claude Code, Cursor, and other AI tools persistent memory via local Transformers.js or AWS Bedrock embeddings",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -30,8 +30,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test:unit": "npm run build && node --test test/integration-support.test.mjs test/release-contract.test.mjs test/op-queue.test.mjs test/config-init.test.mjs test/security-dependency.test.mjs test/remote.test.mjs",
-    "test:integration": "npm run build && node --test test/stdio-smoke.test.mjs test/corrupt-store.test.mjs",
+    "test:unit": "npm run build && node --test test/integration-support.test.mjs test/release-contract.test.mjs test/op-queue.test.mjs test/config-init.test.mjs test/security-dependency.test.mjs test/remote.test.mjs test/store-compatibility.test.mjs",
+    "test:integration": "npm run build && node --test test/stdio-smoke.test.mjs test/corrupt-store.test.mjs test/reindex-cli.test.mjs test/packed-persistence.test.mjs",
     "test": "npm run test:unit",
     "clean": "rm -rf dist *.tsbuildinfo",
     "prepublishOnly": "npm run build",
@@ -72,21 +72,21 @@
     "zod": "^4.6.7"
   },
   "optionalDependencies": {
-    "@aws-sdk/client-bedrock-runtime": "^3.1161.0"
+    "@aws-sdk/client-bedrock-runtime": "^3.1186.0"
   },
   "overrides": {
     "adm-zip": "0.6.1",
-    "sharp": "0.35.5",
+    "sharp": "0.35.6",
     "cross-spawn": "7.1.2"
   },
   "devDependencies": {
-    "@aws-sdk/client-bedrock-runtime": "^3.1161.0",
-    "@babel/core": "^8.0.10",
-    "@babel/eslint-parser": "^8.0.1",
+    "@aws-sdk/client-bedrock-runtime": "^3.1186.0",
+    "@babel/core": "^8.1.5",
+    "@babel/eslint-parser": "^8.1.5",
     "@eslint/js": "^10.0.1",
-    "@types/node": "^26.6.6",
-    "eslint": "^10.14.0",
-    "prettier": "^3.9.6",
+    "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2",
     "typescript": "^7.0.2"
   }
 }

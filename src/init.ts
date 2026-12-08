@@ -37,6 +37,10 @@ export async function initWithRetry(deps: InitDeps): Promise<void> {
       if (verbose) log(`[Init] Loaded ${search.size()} documents`);
       return;
     } catch (err) {
+      if (err instanceof Error && err.name === 'StoreCompatibilityError') {
+        log(err.message);
+        throw err;
+      }
       if (isStoreCorruptError(err)) {
         log(corruptStoreMessage(err, storePath));
         throw err;
