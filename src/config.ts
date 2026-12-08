@@ -15,6 +15,13 @@ export function parseCorruptStoreMode(value: string): CorruptStoreMode {
   throw new Error(`Invalid MCP_SEMANTIC_ON_CORRUPT_STORE "${value}". Expected "throw" or "quarantine".`);
 }
 
+export function parseProvider(value: string): 'transformers' | 'bedrock' {
+  if (value === 'transformers' || value === 'bedrock') return value;
+  throw new Error(
+    `Invalid MCP_SEMANTIC_PROVIDER "${value}". Expected "transformers" or "bedrock". Remote storage is not implemented.`,
+  );
+}
+
 export function getConfig(argv: string[] = process.argv.slice(2), env: NodeJS.ProcessEnv = process.env) {
   function getArg(name: string, fallback: string): string {
     const idx = argv.indexOf(`--${name}`);
@@ -50,7 +57,7 @@ export function getConfig(argv: string[] = process.argv.slice(2), env: NodeJS.Pr
     verbose: getBool('verbose', false),
 
     // Bedrock provider settings
-    provider: getString('provider', 'transformers') as 'transformers' | 'bedrock',
+    provider: parseProvider(getString('provider', 'transformers')),
     bedrockRegion: getString('bedrock-region', 'us-east-1'),
     bedrockModel: getString('bedrock-model', 'amazon.titan-embed-text-v2:0'),
     bedrockProfile: getString('bedrock-profile', ''),

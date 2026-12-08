@@ -1,6 +1,6 @@
 {
   "name": "@nacho-labs/mcp-semantic-search",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "MCP server for semantic search — give Claude Code, Cursor, and other AI tools persistent memory via local Transformers.js or AWS Bedrock embeddings",
   "type": "module",
   "main": "./dist/index.js",
@@ -18,6 +18,8 @@
     "dist",
     "server.json",
     "README.md",
+    "REMOTE.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {
@@ -28,7 +30,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test:unit": "npm run build && node --test test/integration-support.test.mjs test/release-contract.test.mjs test/op-queue.test.mjs test/config-init.test.mjs",
+    "test:unit": "npm run build && node --test test/integration-support.test.mjs test/release-contract.test.mjs test/op-queue.test.mjs test/config-init.test.mjs test/security-dependency.test.mjs test/remote.test.mjs",
     "test:integration": "npm run build && node --test test/stdio-smoke.test.mjs test/corrupt-store.test.mjs",
     "test": "npm run test:unit",
     "clean": "rm -rf dist *.tsbuildinfo",
@@ -74,7 +76,8 @@
   },
   "overrides": {
     "adm-zip": "0.6.1",
-    "sharp": "0.35.5"
+    "sharp": "0.35.5",
+    "cross-spawn": "7.1.2"
   },
   "devDependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1161.0",

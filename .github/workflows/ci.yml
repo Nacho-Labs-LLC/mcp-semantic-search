@@ -37,8 +37,11 @@ jobs:
           key: transformers-${{ runner.os }}-all-MiniLM-L6-v2
 
       - run: npm ci
-      - run: npx prettier --check --end-of-line auto .
-      - run: npm run lint
+      # Babel 8 / ESLint 10 require modern Node; product compatibility remains 20.
+      - if: matrix.node == 24
+        run: npm run format:check
+      - if: matrix.node == 24
+        run: npm run lint
       - run: npm run typecheck
       - run: npm run test:unit
       - name: MCP integration tests (real model)
