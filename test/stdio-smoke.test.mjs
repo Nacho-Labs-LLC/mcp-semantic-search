@@ -16,7 +16,8 @@ import {
   runWithCleanup,
 } from './integration-support.mjs';
 
-const repositoryRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const repositoryRoot =
+  process.env.MCP_SEMANTIC_TEST_PACKAGE_ROOT ?? resolve(fileURLToPath(new URL('..', import.meta.url)));
 const serverEntry = join(repositoryRoot, 'dist', 'index.js');
 
 async function runSmokeAttempt() {
@@ -137,6 +138,52 @@ async function runSmokeAttempt() {
           resourceLinks.map((block) => block.uri),
           ['semantic-search://indexes/default/documents/stdio-smoke-document'],
         );
+
+        const persisted = JSON.parse(await readFile(storePath, 'utf8'));
+        assert.equal(persisted.format, 'mcp-semantic-store/1');
+        assert.equal(persisted.embedding.provider, 'transformers');
+        assert.equal(persisted.embedding.model, 'Xenova/all-MiniLM-L6-v2');
+        assert.equal(persisted.embedding.dimensions, 384);
+        assert.equal(persisted.documents.length, 1);
+        await client.close();
+        connected = false;
+        const reopenedTransport = new StdioClientTransport({
+          command: process.execPath,
+          args: [serverEntry, '--store', storePath, '--cache-dir', cacheDirectory],
+          cwd: temporaryDirectory,
+          env: { ...process.env, MCP_SEMANTIC_STORAGE: 'local', MCP_SEMANTIC_PROVIDER: 'transformers' },
+          stderr: 'pipe',
+        });
+        const reopenedStderr = captureBoundedStderr(reopenedTransport.stderr);
+        const reopened = new Client({ name: 'reopen-persistence-test', version: '1' });
+        try {
+          await reopened.connect(reopenedTransport, { timeout: 180_000 });
+          const found = await reopened.callTool({
+            name: 'semantic_search',
+            arguments: { query: 'smoke coverage', minSimilarity: 0 },
+          });
+          assert.notEqual(found.isError, true, JSON.stringify(found));
+          assert.match(found.content[0].text, /Semantic search smoke coverage/);
+          const appended = await reopened.callTool({
+            name: 'semantic_index',
+            arguments: {
+              id: 'after-reopen',
+              text: 'A separate persisted document after reopening.',
+              metadata: { kind: 'second' },
+            },
+          });
+          assert.notEqual(appended.isError, true, JSON.stringify(appended));
+          const afterAppend = JSON.parse(await readFile(storePath, 'utf8'));
+          assert.deepEqual(afterAppend.embedding, persisted.embedding);
+          assert.equal(afterAppend.documents.length, 2);
+          assert.ok(afterAppend.documents.some((d) => d.id === 'stdio-smoke-document'));
+        } catch (error) {
+          throw formatErrorWithDiagnostics(error, reopenedStderr.read());
+        } finally {
+          await reopened.close();
+          await reopenedTransport.close();
+          reopenedStderr.dispose();
+        }
       } catch (error) {
         throw formatErrorWithDiagnostics(error, stderr.read());
       }

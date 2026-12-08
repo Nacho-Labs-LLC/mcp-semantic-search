@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.6.0 (release candidate; unpublished)
+## 0.6.1 (candidate; unpublished)
+
+- Refresh compatible runtime/development graphs, embeddings range to ^0.7.0 and sharp0.35.6. Preserve Node >=20.9.0 and compatible cross-spawn7.1.2.
+- Advance pinned publisher actions, preserving least privilege, no-cache and gate-order regressions. Handshake versions derive from shipped package metadata.
+- Local persistence now uses a tagged `mcp-semantic-store/1` envelope binding vectors to embedding identity. Startup conservatively refuses untagged legacy stores and incompatible identities or dimensions without rewriting or quarantining incompatible data.
+- Migrate explicitly with `--reindex-from ORIGINAL --store NEW_PATH`: re-embed stored text into a separate new store, preserving IDs, text and metadata without overwriting the original or an existing destination. See README.md for configuration precedence, backup and rollback instructions; there is no automatic or in-place migration.
+- The default `Xenova/all-MiniLM-L6-v2` model (384 dimensions), remote API and sharing contract are unchanged.
+
+## 0.6.0 (published source release)
 
 - Opt-in profile-scoped remote storage against nachos-server 0.2.0 API v2; local storage remains the default. No old memories are imported automatically.
 - Fresh authorized retrieval and bounded native resources/stats, immutable UUID references, exact owner aliases and private-at-creation writes with separate explicit sharing.

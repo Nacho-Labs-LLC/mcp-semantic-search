@@ -1,0 +1,25 @@
+[
+  {
+    "id": "legacy#chunk0",
+    "text": "Synthetic fixture: retain the first stored chunk.",
+    "vector": [0, 1],
+    "metadata": {
+      "parentId": "legacy",
+      "chunkIndex": 0,
+      "kind": "fixture",
+      "tags": ["synthetic"],
+      "timestamp": 123456,
+      "custom": true
+    }
+  },
+  {
+    "id": "legacy#chunk1",
+    "text": "Synthetic fixture: retain the second stored chunk.",
+    "vector": [0, 1],
+    "metadata": {
+      "parentId": "legacy",
+      "chunkIndex": 1,
+      "labels": ["keep"]
+    }
+  }
+]
